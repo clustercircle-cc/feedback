@@ -22,7 +22,9 @@
   .btn { display:block; width:100%; padding:14px; border:none; border-radius:12px; background:var(--g); color:#fff; font-size:17px; font-weight:700; cursor:pointer; }
   .btn:disabled { opacity:.6; }
   .trainer { margin-top:12px; }
-  .trainer span { display:block; margin-bottom:4px; }
+  .trainer { display:flex; align-items:center; gap:12px; }
+  .trainer img, .trainer .ph { width:52px; height:52px; border-radius:50%; object-fit:cover; background:var(--pale); color:var(--g); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:20px; flex:none; }
+  .trainer span { display:block; margin-bottom:4px; font-weight:600; }
   .done { text-align:center; }
   .links a { display:block; margin:10px 0; padding:12px; border-radius:12px; background:var(--pale); color:var(--g); font-weight:700; text-decoration:none; }
   .err { color:#b3261e; margin-top:8px; }
@@ -41,15 +43,15 @@
 
   <form id="f">
     <div class="card">
-      <label>1. Games <small>– how much fun and how engaging?</small></label>
+      <label>1. Activities <small>– how much fun and how engaging?</small></label>
       <div class="stars" data-key="games"></div>
     </div>
     <div class="card">
-      <label>2. Game content <small>– how useful was what you learnt?</small></label>
+      <label>2. Activity content <small>– how useful was what you learnt?</small></label>
       <div class="stars" data-key="content"></div>
     </div>
     <div class="card" id="trainersCard">
-      <label>3. Facilitators <small>– how were your trainers?</small></label>
+      <label id="facLabel">3. Facilitators <small>– how were your trainers?</small></label>
       <div id="trainers"></div>
     </div>
     <div class="card">
@@ -65,16 +67,16 @@
       </div>
     </div>
     <div class="card">
-      <label for="best">What did you enjoy most?</label>
-      <textarea id="best" maxlength="600"></textarea>
+      <label for="best">Would you like to share anything with us?</label>
+      <textarea id="best" maxlength="600" placeholder="A moment you loved, something you learnt, or anything else…"></textarea>
     </div>
     <div class="card">
-      <label for="better">What could we do better?</label>
-      <textarea id="better" maxlength="600"></textarea>
-    </div>
-    <div class="card">
-      <label for="name">Your name <small>(optional)</small></label>
-      <input id="name" maxlength="80" autocomplete="name">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="80" autocomplete="name" required>
+      <div id="roleBox" hidden style="margin-top:10px">
+        <label for="role">Your role / department</label>
+        <input id="role" maxlength="80">
+      </div>
     </div>
     <button class="btn" id="send" type="submit">Send feedback</button>
     <div class="err" id="err"></div>
@@ -85,7 +87,8 @@
     <p>Your feedback helps us make every camp better.</p>
     <p>If you enjoyed it, we'd love to hear from you here too:</p>
     <div class="links">
-      <a href="https://g.page/r/CezMiwRWbTLkEAE/review" target="_blank" rel="noopener">⭐ Leave a Google review</a>
+      <a href="https://g.page/r/CezMiwRWbTLkEAE/review" target="_blank" rel="noopener" id="gr">⭐ Leave a Google review</a>
+      <small id="grNote" hidden>We've copied what you wrote. On the Google page, tap the stars, then paste it in the box. It posts from your own Google account.</small>
       <a href="https://instagram.com/clustercircle" target="_blank" rel="noopener">📸 Follow us on Instagram</a>
       <a href="https://www.linkedin.com/company/cluster-circle-experiential-learning-academy" target="_blank" rel="noopener">💼 Follow us on LinkedIn</a>
     </div>
@@ -98,8 +101,30 @@
   const q = new URLSearchParams(location.search);
   const campId = q.get('c') || '';
   const campName = q.get('n') || '';
-  const trainers = (q.get('t') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8);
+  const staffForm = q.get('k') === 'staff';
+  const raw = q.get('t') || '';
+  // "Name~photoId|Name|…" (older links: "Name,Name")
+  const people = (raw.includes('|') || raw.includes('~') ? raw.split('|') : raw.split(','))
+    .map(s => s.trim()).filter(Boolean).slice(0, 8)
+    .map(s => { const [n, p] = s.split('~'); return { name: n.trim(), photo: (p || '').trim() }; });
+  const trainers = staffForm ? [] : people.map(p => p.name);
   if (campName) document.getElementById('camp').textContent = campName;
+  if (staffForm) {
+    document.querySelector('header p').insertAdjacentHTML('afterend', '<p style="margin-top:4px"><b>Feedback from staff</b></p>');
+    document.getElementById('facLabel').innerHTML = '3. Facilitation <small>– how well was the programme run?</small>';
+    document.getElementById('roleBox').hidden = false;
+  }
+  async function photoOf(id, el) {
+    try {
+      const r = await fetch('https://firestore.googleapis.com/v1/projects/cluster-circle/databases/(default)/documents/files/' + encodeURIComponent(id) + '?key=' + API_KEY);
+      if (!r.ok) return;
+      const f = (await r.json()).fields || {};
+      if (!f.data) return;
+      const img = document.createElement('img');
+      img.alt = ''; img.src = 'data:' + ((f.mime && f.mime.stringValue) || 'image/jpeg') + ';base64,' + f.data.bytesValue;
+      el.replaceWith(img);
+    } catch (_) {}
+  }
 
   const ratings = {};
   function stars(el, key) {
@@ -121,11 +146,14 @@
     document.getElementById('trainers').appendChild(st); stars(st, 'facilitators');
   } else {
     const box = document.getElementById('trainers');
-    trainers.forEach((t, i) => {
+    people.forEach((p, i) => {
       const d = document.createElement('div'); d.className = 'trainer';
-      const s = document.createElement('span'); s.textContent = t;
+      const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = p.name.charAt(0).toUpperCase();
+      const right = document.createElement('div');
+      const s = document.createElement('span'); s.textContent = p.name;
       const st = document.createElement('div'); st.className = 'stars';
-      d.append(s, st); box.appendChild(d); stars(st, 't' + i);
+      right.append(s, st); d.append(ph, right); box.appendChild(d); stars(st, 't' + i);
+      if (p.photo) photoOf(p.photo, ph);
     });
   }
 
@@ -134,7 +162,8 @@
     const err = document.getElementById('err');
     err.textContent = '';
     if (!campId) { err.textContent = 'This link is missing the camp. Please scan the QR code again.'; return; }
-    if (!ratings.games || !ratings.content) { err.textContent = 'Please rate the games and the game content.'; return; }
+    if (!ratings.games || !ratings.content) { err.textContent = 'Please rate the activities and the activity content.'; return; }
+    if (!document.getElementById('name').value.trim()) { err.textContent = 'Please type your name.'; return; }
     const tr = {};
     trainers.forEach((t, i) => { if (ratings['t' + i]) tr[t] = { integerValue: String(ratings['t' + i]) }; });
     const fac = trainers.length
@@ -153,7 +182,8 @@
       recommend: { stringValue: recommend },
       trainers: { mapValue: { fields: tr } },
       best: { stringValue: document.getElementById('best').value.trim().slice(0, 600) },
-      better: { stringValue: document.getElementById('better').value.trim().slice(0, 600) },
+      better: { stringValue: staffForm ? document.getElementById('role').value.trim().slice(0, 80) : '' },
+      kind: { stringValue: staffForm ? 'staff' : 'participant' },
       name: { stringValue: document.getElementById('name').value.trim().slice(0, 80) },
       at: { timestampValue: new Date().toISOString() },
     } };
@@ -162,6 +192,11 @@
     try {
       const r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error(await r.text());
+      const said = document.getElementById('best').value.trim();
+      if (said) {
+        document.getElementById('gr').onclick = () => { try { navigator.clipboard.writeText(said); } catch (_) {} document.getElementById('grNote').hidden = false; };
+        document.getElementById('gr').textContent = '⭐ Post what you wrote as a Google review';
+      }
       document.getElementById('f').hidden = true;
       document.getElementById('done').hidden = false;
       window.scrollTo(0, 0);
