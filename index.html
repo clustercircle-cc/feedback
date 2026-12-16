@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cluster Circle – Feedback</title>
+<style>
+  :root { --g:#1f6b35; --pale:#e8f3ea; --ink:#1d2a21; --muted:#5f6f64; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f4f7f4; color:var(--ink); }
+  main { max-width:560px; margin:0 auto; padding:20px 16px 48px; }
+  header { text-align:center; margin-bottom:18px; }
+  header h1 { font-size:22px; margin:8px 0 2px; color:var(--g); }
+  header p { margin:0; color:var(--muted); }
+  .card { background:#fff; border-radius:14px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  label { display:block; font-weight:600; margin-bottom:8px; }
+  .stars { display:flex; gap:6px; }
+  .stars button { font-size:30px; background:none; border:none; cursor:pointer; color:#c9d3cb; padding:0 2px; }
+  .stars button.on { color:#f2a600; }
+  textarea, input { width:100%; padding:10px 12px; font:inherit; border:1px solid #cfd8d1; border-radius:10px; }
+  textarea { min-height:80px; resize:vertical; }
+  .btn { display:block; width:100%; padding:14px; border:none; border-radius:12px; background:var(--g); color:#fff; font-size:17px; font-weight:700; cursor:pointer; }
+  .btn:disabled { opacity:.6; }
+  .trainer { margin-top:12px; }
+  .trainer span { display:block; margin-bottom:4px; }
+  .done { text-align:center; }
+  .links a { display:block; margin:10px 0; padding:12px; border-radius:12px; background:var(--pale); color:var(--g); font-weight:700; text-decoration:none; }
+  .err { color:#b3261e; margin-top:8px; }
+  small { color:var(--muted); font-weight:400; }
+  .choice { display:flex; gap:8px; }
+  .choice button { flex:1; padding:10px; border:1px solid #cfd8d1; border-radius:10px; background:#fff; font:inherit; cursor:pointer; }
+  .choice button.on { background:var(--g); color:#fff; border-color:var(--g); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Cluster Circle</h1>
+    <p id="camp">Thank you for joining us!</p>
+  </header>
+
+  <form id="f">
+    <div class="card">
+      <label>1. Games <small>– how much fun and how engaging?</small></label>
+      <div class="stars" data-key="games"></div>
+    </div>
+    <div class="card">
+      <label>2. Game content <small>– how useful was what you learnt?</small></label>
+      <div class="stars" data-key="content"></div>
+    </div>
+    <div class="card" id="trainersCard">
+      <label>3. Facilitators <small>– how were your trainers?</small></label>
+      <div id="trainers"></div>
+    </div>
+    <div class="card">
+      <label>4. Safety and organisation</label>
+      <div class="stars" data-key="safety"></div>
+    </div>
+    <div class="card">
+      <label>5. Would you recommend Cluster Circle to others?</label>
+      <div class="choice" id="rec">
+        <button type="button" data-v="yes">👍 Yes</button>
+        <button type="button" data-v="maybe">🤔 Maybe</button>
+        <button type="button" data-v="no">👎 No</button>
+      </div>
+    </div>
+    <div class="card">
+      <label for="best">What did you enjoy most?</label>
+      <textarea id="best" maxlength="600"></textarea>
+    </div>
+    <div class="card">
+      <label for="better">What could we do better?</label>
+      <textarea id="better" maxlength="600"></textarea>
+    </div>
+    <div class="card">
+      <label for="name">Your name <small>(optional)</small></label>
+      <input id="name" maxlength="80" autocomplete="name">
+    </div>
+    <button class="btn" id="send" type="submit">Send feedback</button>
+    <div class="err" id="err"></div>
+  </form>
+
+  <section class="card done" id="done" hidden>
+    <h2>Thank you! 🙌</h2>
+    <p>Your feedback helps us make every camp better.</p>
+    <p>If you enjoyed it, we'd love to hear from you here too:</p>
+    <div class="links">
+      <a href="https://g.page/r/CezMiwRWbTLkEAE/review" target="_blank" rel="noopener">⭐ Leave a Google review</a>
+      <a href="https://instagram.com/clustercircle" target="_blank" rel="noopener">📸 Follow us on Instagram</a>
+      <a href="https://www.linkedin.com/company/cluster-circle-experiential-learning-academy" target="_blank" rel="noopener">💼 Follow us on LinkedIn</a>
+    </div>
+  </section>
+</main>
+<script>
+  // Sends to the Cluster Circle database (Firestore), which only accepts new feedback here.
+  const API_KEY = 'AIzaSyASfHH8CNuNwGjw2hjUqpJLCzRU9_ujogM';
+  const URL_ = 'https://firestore.googleapis.com/v1/projects/cluster-circle/databases/(default)/documents/feedback?key=' + API_KEY;
+  const q = new URLSearchParams(location.search);
+  const campId = q.get('c') || '';
+  const campName = q.get('n') || '';
+  const trainers = (q.get('t') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8);
+  if (campName) document.getElementById('camp').textContent = campName;
+
+  const ratings = {};
+  function stars(el, key) {
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '★'; b.setAttribute('aria-label', i + ' star' + (i > 1 ? 's' : ''));
+      b.onclick = () => { ratings[key] = i; [...el.children].forEach((c, j) => c.classList.toggle('on', j < i)); };
+      el.appendChild(b);
+    }
+  }
+  for (const k of ['games', 'content', 'safety']) stars(document.querySelector('[data-key="' + k + '"]'), k);
+  let recommend = '';
+  document.querySelectorAll('#rec button').forEach(b => b.onclick = () => {
+    recommend = b.dataset.v;
+    document.querySelectorAll('#rec button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  if (!trainers.length) {
+    const st = document.createElement('div'); st.className = 'stars';
+    document.getElementById('trainers').appendChild(st); stars(st, 'facilitators');
+  } else {
+    const box = document.getElementById('trainers');
+    trainers.forEach((t, i) => {
+      const d = document.createElement('div'); d.className = 'trainer';
+      const s = document.createElement('span'); s.textContent = t;
+      const st = document.createElement('div'); st.className = 'stars';
+      d.append(s, st); box.appendChild(d); stars(st, 't' + i);
+    });
+  }
+
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = document.getElementById('err');
+    err.textContent = '';
+    if (!campId) { err.textContent = 'This link is missing the camp. Please scan the QR code again.'; return; }
+    if (!ratings.games || !ratings.content) { err.textContent = 'Please rate the games and the game content.'; return; }
+    const tr = {};
+    trainers.forEach((t, i) => { if (ratings['t' + i]) tr[t] = { integerValue: String(ratings['t' + i]) }; });
+    const fac = trainers.length
+      ? (Object.keys(tr).length ? Math.round(Object.values(tr).reduce((a, v) => a + Number(v.integerValue), 0) / Object.keys(tr).length) : 0)
+      : (ratings.facilitators || 0);
+    const parts = [ratings.games, ratings.content, fac, ratings.safety].filter(Boolean);
+    const overall = Math.round(parts.reduce((a, b) => a + b, 0) / parts.length);
+    const body = { fields: {
+      campId: { stringValue: campId },
+      campName: { stringValue: campName.slice(0, 120) },
+      overall: { integerValue: String(overall) },
+      games: { integerValue: String(ratings.games) },
+      content: { integerValue: String(ratings.content) },
+      facilitators: { integerValue: String(fac) },
+      safety: { integerValue: String(ratings.safety || 0) },
+      recommend: { stringValue: recommend },
+      trainers: { mapValue: { fields: tr } },
+      best: { stringValue: document.getElementById('best').value.trim().slice(0, 600) },
+      better: { stringValue: document.getElementById('better').value.trim().slice(0, 600) },
+      name: { stringValue: document.getElementById('name').value.trim().slice(0, 80) },
+      at: { timestampValue: new Date().toISOString() },
+    } };
+    const btn = document.getElementById('send');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(await r.text());
+      document.getElementById('f').hidden = true;
+      document.getElementById('done').hidden = false;
+      window.scrollTo(0, 0);
+    } catch (x) {
+      btn.disabled = false; btn.textContent = 'Send feedback';
+      err.textContent = 'Could not send. Please check your internet and try again.';
+    }
+  };
+</script>
+</body>
+</html>
